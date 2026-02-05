@@ -1,258 +1,525 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
-/// <summary>
-/// [적 유닛] AI 추적 및 공격 로직을 담당합니다. (AllyAI.cs와 동일한 구조)
-/// Targetable.cs (생명)과 Rigidbody2D (물리)에 의존합니다.
-/// </summary>
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
+
+public enum AttackStyle
+{
+    Single,
+    Circle,
+    Fan
+}
+
+public enum EnemyType
+{
+    Normal, // 일반 몬스터 (Speed 연산 안 함)
+    Boss    // 보스 몬스터 (Speed 연산 함)
+}
+
 public class Enemy : MonoBehaviour
 {
+    [Header("적군 타입 설정")]
+    public EnemyType enemyType = EnemyType.Normal;
+
     [Header("기본 능력치")]
-    /// <summary>적의 이동 속도</summary>
-    public float speed = 2.5f; // 적의 이동 속도 (골드메탈 튜토리얼 변수)
-
-    [Header("AI 설정")]
-    /// <summary>공격할 대상의 레이어 (인스펙터에서 'Ally'로 설정해야 함)</summary>
-    public LayerMask targetLayer;
-    /// <summary>아군을 감지할 수 있는 최대 반경</summary>
-    public float detectionRadius = 15f;
-    /// <summary>AI가 새로운 타겟을 탐색하는 주기 (초). 너무 낮으면 성능 저하, 높으면 반응이 느려짐.</summary>
-    private float aiUpdateFrequency = 0.5f;
-
-    [Header("공격 설정")]
-    /// <summary>'몸통 박치기' 공격의 데미지</summary>
+    public float speed = 2.5f;
     public float attackDamage = 1f;
-    /// <summary>공격 주기 (초). 1f = 1초에 한 번 공격</summary>
     public float attackCooldown = 1f;
-    /// <summary>마지막으로 공격한 시간을 저장 (쿨다운 계산용)</summary>
     private float lastAttackTime;
 
-    // 컴포넌트 참조 (성능을 위해 Awake에서 미리 캐싱)
-    private Rigidbody2D rigid;
+    [Header("외부 속도 제어")]
+    public float speedMultiplier = 1f;
+
+    [Header("공격 연출 설정")]
+    public float attackImpactDelay = 0.2f;
+
+    [Tooltip("범위 공격 이펙트가 캐릭터 중심에서 얼마나 앞에서 생성될지 거리 (기본값 0)")]
+    public float areaEffectOffset = 0f;
+
+    [Tooltip("보스가 단일 공격할 때만 나오는 이펙트")]
+    public GameObject hitEffectPrefab;
+
+    [Tooltip("범위 공격 이펙트가 적 유닛(보스)을 따라다닐지 여부")]
+    public bool areaEffectFollows = true;
+
+    [Header("공격 범위 설정")]
+    public AttackStyle attackStyle = AttackStyle.Single;
+    public float areaAttackRadius = 3.0f;
+    [Range(0, 360)] public float fanAngle = 120f;
+    public GameObject areaAttackEffectPrefab;
+
+    [Header("AI 설정")]
+    public LayerMask targetLayer;
+    public float detectionRadius = 100f;
+    public float aiUpdateFrequency = 0.5f;
+    public float castlePriorityRadius = 15.0f;
+
+    private float aiUpdateRandomDelay = 0.1f;
+    private Collider2D[] targetBuffer = new Collider2D[30];
+    private ContactFilter2D contactFilter;
+    private Targetable cachedCastle;
+
+    [Header("회피 및 이동 설정")]
+    public float avoidDuration = 0.6f;
+    public float avoidSpeedMul = 1.2f;
+    public float avoidanceGrace = 0.35f;
+    public float minSpeedToAvoid = 0.1f;
+    public float minDotBlock = 0.25f;
+
+    private float avoidUntil = 0f;
+    private Vector2 avoidDir = Vector2.zero;
+    private float spawnGraceUntil = 0f;
+
+    private Rigidbody2D rb;
     private SpriteRenderer spriter;
-    /// <summary>AI 타겟 탐색 코루틴(Coroutine)을 제어하기 위한 변수</summary>
-    private Coroutine aiCoroutine;
-
-    // 타겟 관련
-    /// <summary>현재 추적 중인 대상 (Targetable 컴포넌트)</summary>
+    private Animator anim;
     private Targetable currentTarget;
+    private Targetable myTargetable;
+    private Coroutine aiCoroutine;
+    private bool isLive = false;
 
-    // ★★★ [신규] 넉백 상태 변수 ★★★
-    /// <summary>현재 넉백 상태인지 여부. true이면 AI 이동/공격/타겟팅이 모두 중지됩니다.</summary>
-    private bool isKnockedBack = false;
+    // 해시값 미리 저장 (최적화)
+    private static readonly int HashSpeed = Animator.StringToHash("Speed");
+    private static readonly int HashAttack = Animator.StringToHash("Attack");
+    private static readonly int HashDead = Animator.StringToHash("Dead");
 
-    /// <summary>
-    /// [Unity 이벤트] Awake() - 스크립트가 처음 로드될 때 1회 호출
-    /// </summary>
+    private float lastSetSpeed = -1f;
+    private bool isAttacking = false;
+
+    // ★ [추가] 마지막 공격 방향 (Gizmo 그리기용)
+    private Vector3 lastAttackDir = Vector3.right;
+
     void Awake()
     {
-        // 컴포넌트 캐싱(Caching)
-        rigid = GetComponent<Rigidbody2D>();
+        rb = GetComponent<Rigidbody2D>();
         spriter = GetComponent<SpriteRenderer>();
+        anim = GetComponent<Animator>();
+        myTargetable = GetComponent<Targetable>();
     }
 
-    /// <summary>
-    /// [Unity 이벤트] OnEnable() - 오브젝트가 활성화될 때 (풀에서 재사용될 때) 호출
-    /// </summary>
     void OnEnable()
     {
-        // 재사용될 때 넉백 상태를 항상 false로 초기화합니다.
-        isKnockedBack = false; // ★★★ [신규] 활성화 시 넉백 상태 초기화
+        currentTarget = null;
+        isLive = true;
+        isAttacking = false;
 
-        // AI 타겟 탐색 코루틴을 시작합니다. (코루틴이 중복 실행되지 않도록 체크)
-        if (aiCoroutine == null)
-        {
-            aiCoroutine = StartCoroutine(UpdateTargetCoroutine());
-        }
+        spawnGraceUntil = Time.time + avoidanceGrace;
+        avoidDir = Vector2.zero;
+        avoidUntil = 0f;
+        speedMultiplier = 1f;
+        lastSetSpeed = -1f;
 
-        // (골드메탈 튜토리얼 #90과 동일)
-        // target = GameManager.instance.player.GetComponent<Rigidbody2D>(); // 이 코드는 더 이상 사용하지 않음
+        if (aiCoroutine != null) StopCoroutine(aiCoroutine);
+        aiCoroutine = StartCoroutine(UpdateTargetCoroutineDelayed());
     }
 
-    /// <summary>
-    /// [Unity 이벤트] OnDisable() - 오브젝트가 비활성화될 때 (죽거나 풀로 반납될 때) 호출
-    /// </summary>
-    void OnDisable()
+    void Start()
     {
-        // 오브젝트가 비활성화되면 코루틴도 멈춰야 합니다. (불필요한 연산 방지)
-        if (aiCoroutine != null)
-        {
-            StopCoroutine(aiCoroutine);
-            aiCoroutine = null;
-        }
-        currentTarget = null; // 타겟 정보 초기화
-        rigid.linearVelocity = Vector2.zero; // 혹시 모를 잔여 속도 제거
+        contactFilter = new ContactFilter2D();
+        contactFilter.SetLayerMask(targetLayer);
+        contactFilter.useTriggers = true;
+
+        GameObject castleObj = GameObject.FindGameObjectWithTag("Castle");
+        if (castleObj != null)
+            cachedCastle = castleObj.GetComponent<Targetable>();
     }
 
-    /// <summary>
-    /// [AI] 타겟 탐색 코루틴 (Coroutine)
-    /// 'aiUpdateFrequency' 주기마다 가장 가까운 적을 탐색합니다. (Update()와 별도로 동작)
-    /// </summary>
+    public void init(SpawnData data)
+    {
+        speed = data.speed;
+        if (myTargetable != null)
+        {
+            myTargetable.maxHealth = data.health;
+            myTargetable.currentHealth = data.health;
+        }
+        isLive = true;
+    }
+
+    public void slowDown(float rate, float duration)
+    {
+        if (!gameObject.activeInHierarchy) return;
+        StartCoroutine(SlowDownRoutine(rate, duration));
+    }
+    public void SetSpeedMultiplier(float multiplier) { speedMultiplier = multiplier; }
+    private IEnumerator SlowDownRoutine(float rate, float duration)
+    {
+        float originalSpeed = speed; speed *= rate; yield return new WaitForSeconds(duration); speed = originalSpeed;
+    }
+
+    IEnumerator UpdateTargetCoroutineDelayed()
+    {
+        float delay = Random.Range(0f, aiUpdateFrequency);
+        yield return new WaitForSeconds(delay);
+        StartCoroutine(UpdateTargetCoroutine());
+    }
     IEnumerator UpdateTargetCoroutine()
     {
-        // 이 오브젝트가 활성화되어 있는 동안 무한 반복
         while (gameObject.activeSelf)
         {
-            // ★★★ [수정] 넉백 중이 아닐 때만 타겟을 새로 고칩니다.
-            if (!isKnockedBack)
-            {
-                currentTarget = FindClosestTarget();
-            }
-            // 'aiUpdateFrequency' (예: 0.5초) 만큼 기다렸다가
-            // while 루프의 처음(if (!isKnockedBack)...)으로 돌아갑니다.
-            yield return new WaitForSeconds(aiUpdateFrequency);
+            if (currentTarget != null && currentTarget.isDead) currentTarget = null;
+            currentTarget = FindClosestTarget();
+            float wait = aiUpdateFrequency + Random.Range(-aiUpdateRandomDelay, aiUpdateRandomDelay);
+            if (wait < 0.1f) wait = 0.1f;
+            yield return new WaitForSeconds(wait);
         }
     }
-
-    /// <summary>
-    /// [AI] 'detectionRadius' 반경 내의 'targetLayer'에서 가장 가까운 타겟을 찾아 반환합니다.
-    /// </summary>
-    /// <returns>가장 가까운 Targetable. 못 찾으면 null 반환.</returns>
     Targetable FindClosestTarget()
     {
-        float closestDistance = float.MaxValue;
-        Targetable bestTarget = null;
-
-        // 1. 유니티 물리 엔진을 사용해, 내 위치(transform.position)를 중심으로
-        //    'detectionRadius' 반경 안에 있는 모든 'targetLayer'('Ally') 콜라이더(Collider)를 검색합니다.
-        Collider2D[] targetsInView = Physics2D.OverlapCircleAll(transform.position, detectionRadius, targetLayer);
-
-        foreach (Collider2D collider in targetsInView)
+        if (!isLive) return null;
+        Targetable bestUnit = null; float closestUnitDist = float.MaxValue;
+        int count = Physics2D.OverlapCircle(transform.position, detectionRadius, contactFilter, targetBuffer);
+        for (int i = 0; i < count; i++)
         {
-            // 2. 콜라이더에서 Targetable 컴포넌트를 가져옵니다. (죽었는지 확인해야 하므로)
-            Targetable potentialTarget = collider.GetComponent<Targetable>();
-
-            // 3. 대상이 존재하고, 아직 죽지 않았다면
-            if (potentialTarget != null && !potentialTarget.isDead)
+            Collider2D col = targetBuffer[i];
+            if (col.CompareTag("Castle")) continue;
+            if (col.TryGetComponent(out Targetable t))
             {
-                // 4. 대상과의 거리를 계산합니다.
-                float distance = Vector3.Distance(transform.position, potentialTarget.transform.position);
-
-                // 5. '가장 가까운 거리(closestDistance)' 기록을 갱신할 수 있다면
-                if (distance < closestDistance)
+                if (!t.isDead)
                 {
-                    closestDistance = distance; // 거리 갱신
-                    bestTarget = potentialTarget; // 타겟 갱신
+                    float dist = Vector2.Distance(transform.position, col.ClosestPoint(transform.position));
+                    if (dist < closestUnitDist) { closestUnitDist = dist; bestUnit = t; }
                 }
             }
         }
-
-        // 6. 찾은 'bestTarget' (가장 가까운 대상)을 반환합니다. (못 찾았다면 null이 반환됨)
-        return bestTarget;
+        float distToCastle = float.MaxValue;
+        bool castleAlive = (cachedCastle != null && !cachedCastle.isDead);
+        if (castleAlive) distToCastle = Vector2.Distance(transform.position, cachedCastle.GetComponent<Collider2D>().ClosestPoint(transform.position));
+        if (castleAlive && distToCastle <= castlePriorityRadius) return cachedCastle;
+        if (bestUnit != null && closestUnitDist < distToCastle) return bestUnit;
+        if (castleAlive) return cachedCastle;
+        return bestUnit;
     }
 
-    /// <summary>
-    /// [Unity 이벤트] FixedUpdate() - 고정된 물리 프레임마다 호출 (기본 0.02초)
-    /// Rigidbody(rigid)를 이용한 이동은 FixedUpdate에서 처리해야 안정적입니다.
-    /// </summary>
     void FixedUpdate()
     {
-        // ★★★ [신규] 넉백 상태일 때는 AI 이동 로직을 실행하지 않습니다.
-        if (isKnockedBack)
+        // 1. 죽었거나 넉백 중이면 패스
+        if (!isLive || (myTargetable != null && (myTargetable.IsKnockedBack || myTargetable.isDead)))
         {
-            return; // 넉백 코루틴이 속도(velocity)를 제어하므로, AI는 여기서 멈춰야 함.
+            if (myTargetable != null && !myTargetable.IsKnockedBack) rb.linearVelocity = Vector2.zero;
+            return;
         }
 
-        // 1. 타겟이 없으면(null) 그 자리에 멈춥니다.
+        // 2. 보스 공격 중 정지 로직 (기존 유지)
+        if (isAttacking && enemyType == EnemyType.Boss)
+        {
+            rb.linearVelocity = Vector2.zero;
+            UpdateMoveAnimation(0f);
+            return;
+        }
+
+        // 3. 타겟 없으면 정지
         if (currentTarget == null)
         {
-            rigid.linearVelocity = Vector2.zero; // 이동 속도를 0으로
+            rb.linearVelocity = Vector2.zero;
+            UpdateMoveAnimation(0f);
             return;
         }
 
-        // 2. (골드메탈 튜토리얼 #90과 동일한 로직)
-        // 타겟을 향하는 방향 벡터를 계산합니다. (목표 위치 - 현재 위치)
-        Vector2 dirVec = currentTarget.transform.position - transform.position;
-        // 3. 이번 물리 프레임에 이동할 '속도 벡터(nextVec)'를 계산합니다.
-        Vector2 nextVec = dirVec.normalized * speed * Time.fixedDeltaTime;
+        // =================================================================================
+        // ★ [추가된 부분] 범위 공격(Circle, Fan)일 때 사거리 체크 후 공격
+        // =================================================================================
+        if (attackStyle != AttackStyle.Single)
+        {
+            // 타겟과의 거리 계산
+            float distToTarget = Vector2.Distance(transform.position, currentTarget.transform.position);
 
-        // 4. Rigidbody의 위치를 이동시킵니다.
-        rigid.MovePosition(rigid.position + nextVec);
-        rigid.linearVelocity = Vector2.zero; // 물리적 충돌로 밀려나지 않도록 속도 고정
+            // 타겟이 내 공격 범위(areaAttackRadius) 안에 들어왔다면?
+            if (distToTarget <= areaAttackRadius)
+            {
+                // 1. 이동 멈춤
+                rb.linearVelocity = Vector2.zero;
+                UpdateMoveAnimation(0f);
+
+                // 2. 쿨타임 됐고, 공격 중이 아니라면 -> 공격 시작!
+                if (Time.time >= lastAttackTime + attackCooldown && !isAttacking)
+                {
+                    if (anim != null) anim.SetTrigger(HashAttack);
+                    lastAttackTime = Time.time;
+                    StartCoroutine(AttackRoutine(currentTarget));
+                }
+
+                // 3. 공격 범위 안이니까 더 이상 이동하지 않고 여기서 끝냄
+                return;
+            }
+        }
+        // =================================================================================
+
+
+        // 4. 이동 로직 (범위 밖이거나 Single 공격일 때는 계속 추적)
+        Vector2 targetPos = currentTarget.transform.position;
+        Vector2 currentPos = transform.position;
+        Vector2 dir = (targetPos - currentPos).normalized;
+
+        if (Time.time < avoidUntil) dir = Vector2.Lerp(dir, avoidDir, 0.7f).normalized * avoidSpeedMul;
+
+        float finalSpeed = speed * speedMultiplier;
+        Vector2 nextPos = currentPos + dir * finalSpeed * Time.fixedDeltaTime;
+        rb.MovePosition(nextPos);
+
+        UpdateMoveAnimation(finalSpeed);
     }
 
-    /// <summary>
-    /// [Unity 이벤트] LateUpdate() - 모든 Update()가 끝난 후 호출
-    /// (이동이 확정된 후 시각적(Visual) 처리를 하기에 적합합니다.)
-    /// </summary>
+    void UpdateMoveAnimation(float currentSpeed)
+    {
+        if (anim == null) return;
+        if (enemyType == EnemyType.Normal) return;
+        if (Mathf.Abs(lastSetSpeed - currentSpeed) < 0.01f) return;
+
+        lastSetSpeed = currentSpeed;
+        anim.SetFloat(HashSpeed, currentSpeed);
+    }
+
     void LateUpdate()
     {
-        // ★★★ [신규] 넉백 중이 아닐 때만 스프라이트 반전을 실행합니다.
-        if (isKnockedBack) return;
-
-        // 1. 타겟이 없으면 방향 전환을 할 필요가 없습니다.
+        if (!isLive || (myTargetable != null && myTargetable.IsKnockedBack)) return;
         if (currentTarget == null) return;
-
-        // 2. (골드메탈 튜토리얼 #90과 동일한 로직)
-        // 타겟이 왼쪽에 있으면(x좌표가 작으면) 스프라이트를 반전(flipX = true)시킵니다.
-        spriter.flipX = currentTarget.transform.position.x < rigid.position.x;
+        spriter.flipX = currentTarget.transform.position.x < transform.position.x;
     }
 
-    // -----------------------------------------------------------------
-    // [수정] 4단계: 공격 로직 (충돌)
-    // -----------------------------------------------------------------
-
-    /// <summary>
-    /// [공격] 다른 Collider2D와 계속 부딪히고 있는 동안 매 프레임 호출됩니다.
-    /// (주의: 'Is Trigger'가 체크 해제된 Collider끼리 부딪혀야 호출됩니다.)
-    /// </summary>
-    /// <param name="collision">나와 부딪힌 대상의 물리 정보</param>
     void OnCollisionStay2D(Collision2D collision)
     {
-        // 1. 타겟이 없거나, 쿨다운 중이거나, 넉백 중이면 공격하지 않습니다.
-        if (currentTarget == null || Time.time < lastAttackTime + attackCooldown || isKnockedBack)
-            return;
+        if (!isLive) return;
+        if (myTargetable != null && (myTargetable.IsKnockedBack || myTargetable.isDead)) return;
+        if (Time.time < lastAttackTime + attackCooldown) return;
 
-        // 2. 부딪힌 대상이 내 '현재 타겟(currentTarget)'이 맞는지 확인합니다.
-        //    (실수로 다른 적 유닛과 부딪혔을 때 공격하는 것을 방지)
-        if (collision.gameObject == currentTarget.gameObject)
+        Targetable t = collision.gameObject.GetComponent<Targetable>();
+        if (t != null && ((1 << collision.gameObject.layer) & targetLayer) != 0)
         {
-            // 3. ★★★ [수정] 부딪힌 대상(currentTarget)의 Targetable 스크립트에 있는
-            //    TakeDamage() 함수를 호출하여 데미지를 줍니다.
-            //    이때 '나 자신(transform)'을 넘겨주어, 상대방이 넉백 방향을 계산할 수 있게 합니다.
-            currentTarget.TakeDamage(attackDamage, transform);
+            if (anim != null) anim.SetTrigger(HashAttack);
 
-            // 4. 마지막 공격 시간을 현재 시간으로 갱신 (쿨다운 시작)
             lastAttackTime = Time.time;
+            StartCoroutine(AttackRoutine(t));
         }
     }
 
-    // -----------------------------------------------------------------
-    // ★★★ [신규] 넉백 수신 함수 ★★★
-    // -----------------------------------------------------------------
-
-    /// <summary>
-    /// [넉백] Targetable.cs로부터 넉백 명령을 받아 코루틴을 실행합니다.
-    /// (이 함수는 public이므로 Targetable.cs에서 호출할 수 있습니다.)
-    /// </summary>
-    public void ApplyKnockback(Vector2 knockbackDir, float power, float duration)
+    IEnumerator AttackRoutine(Targetable target)
     {
-        // 이미 넉백 중이라면 중복 실행을 방지합니다.
-        if (isKnockedBack) return;
+        isAttacking = true;
 
-        // 실제 넉백 처리를 하는 코루틴을 시작시킵니다.
-        StartCoroutine(KnockbackRoutine(knockbackDir, power, duration));
+        yield return new WaitForSeconds(attackImpactDelay);
+        if (!isLive || !gameObject.activeSelf)
+        {
+            isAttacking = false;
+            yield break;
+        }
+
+        // 범위 공격 이펙트 처리
+        if (attackStyle != AttackStyle.Single && areaAttackEffectPrefab != null)
+        {
+            Transform parentTransform = areaEffectFollows ? transform : null;
+            Vector3 spawnPos = transform.position;
+
+            if (areaEffectOffset != 0f)
+            {
+                // 여기서는 flipX 기준으로 계산하지만, 필요하다면 target 방향으로 계산할 수도 있음
+                // 지금은 기존 유지
+                Vector3 forwardDir = spriter.flipX ? Vector3.left : Vector3.right;
+                spawnPos += forwardDir * areaEffectOffset;
+            }
+
+            GameObject effectInstance = Instantiate(areaAttackEffectPrefab, spawnPos, Quaternion.identity, parentTransform);
+
+            // 이펙트 회전: 타겟을 향하도록 (선택 사항 - 부채꼴 방향과 맞추려면 아래 주석 해제)
+            /*
+            if (target != null) {
+                 Vector3 dir = (target.transform.position - transform.position).normalized;
+                 float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+                 effectInstance.transform.rotation = Quaternion.Euler(0, 0, angle);
+                 // 회전을 직접 시키므로 flipX 처리는 상황에 따라 다를 수 있음
+            }
+            */
+
+            // 기존 flipX 반전 로직
+            if (spriter.flipX)
+            {
+                SpriteRenderer sr = effectInstance.GetComponent<SpriteRenderer>();
+                if (sr) sr.flipX = true;
+                else { Vector3 s = effectInstance.transform.localScale; s.x *= -1; effectInstance.transform.localScale = s; }
+            }
+        }
+
+        switch (attackStyle)
+        {
+            case AttackStyle.Single:
+                if (target != null && !target.isDead)
+                {
+                    if (enemyType == EnemyType.Boss && hitEffectPrefab != null)
+                        Instantiate(hitEffectPrefab, target.transform.position, Quaternion.identity);
+
+                    target.TakeDamage(attackDamage, transform);
+                }
+                break;
+
+            case AttackStyle.Circle:
+                PerformCircleAttack();
+                break;
+
+            case AttackStyle.Fan:
+                // ★ [수정됨] 타겟 정보를 넘겨줌
+                PerformFanAttack(target);
+                break;
+        }
+
+        isAttacking = false;
     }
 
-    /// <summary>
-    /// [넉백] 실제 넉백을 처리하는 코루틴 (Coroutine)
-    /// </summary>
-    private IEnumerator KnockbackRoutine(Vector2 knockbackDir, float power, float duration)
+    void PerformCircleAttack()
     {
-        // 1. 넉백 상태로 변경 (-> AI 로직 멈춤)
-        isKnockedBack = true;
+        int count = Physics2D.OverlapCircle(transform.position, areaAttackRadius, contactFilter, targetBuffer);
+        for (int i = 0; i < count; i++)
+        {
+            if (targetBuffer[i].TryGetComponent(out Targetable t) && !t.isDead) t.TakeDamage(attackDamage, transform);
+        }
+    }
 
-        // 2. Rigidbody의 속도(velocity)에 넉백 방향*힘을 순간적으로 적용합니다.
-        rigid.velocity = knockbackDir * power;
+    // ★ [수정됨] 타겟(centerTarget)을 인자로 받아서 그쪽으로 부채꼴을 쏨
+    void PerformFanAttack(Targetable centerTarget)
+    {
+        // 1. 공격 방향(aimDir) 결정
+        Vector2 aimDir;
 
-        // 3. 지정된 넉백 시간(duration)만큼 '여기서 대기'합니다.
-        yield return new WaitForSeconds(duration);
+        if (centerTarget != null)
+        {
+            // 타겟이 있으면 타겟 방향이 중심!
+            aimDir = (centerTarget.transform.position - transform.position).normalized;
+        }
+        else
+        {
+            // 타겟이 없으면(예외 상황) 그냥 보는 방향
+            aimDir = spriter.flipX ? Vector2.left : Vector2.right;
+        }
 
-        // 4. 넉백 시간이 끝나면 속도를 0으로 초기화합니다.
-        rigid.velocity = Vector2.zero;
+        // Gizmos 그리기를 위해 마지막 공격 방향 저장
+        lastAttackDir = aimDir;
 
-        // 5. 넉백 상태를 해제합니다. (-> AI 로직이 다시 정상 작동 시작)
-        isKnockedBack = false;
+        // 2. 주변 적 탐지
+        int count = Physics2D.OverlapCircle(transform.position, areaAttackRadius, contactFilter, targetBuffer);
+
+        // 3. 부채꼴 판정
+        for (int i = 0; i < count; i++)
+        {
+            if (targetBuffer[i].TryGetComponent(out Targetable t) && !t.isDead)
+            {
+                Vector2 targetDir = (t.transform.position - transform.position).normalized;
+
+                // ★ aimDir(타겟 방향)과 적(targetDir) 사이의 각도를 잼
+                if (Vector2.Angle(aimDir, targetDir) <= fanAngle * 0.5f)
+                {
+                    t.TakeDamage(attackDamage, transform);
+                }
+            }
+        }
+    }
+
+    public void TryAvoid(Vector2 obstaclePos)
+    {
+        if (!isLive) return;
+        if (Time.time < spawnGraceUntil || Time.time < avoidUntil) return;
+        if (rb.linearVelocity.magnitude > minSpeedToAvoid) return;
+
+        Vector2 toObstacle = (obstaclePos - (Vector2)transform.position).normalized;
+        if (Vector2.Dot(rb.linearVelocity.normalized, toObstacle) > minDotBlock)
+        {
+            avoidDir = -(toObstacle + Random.insideUnitCircle * 0.5f).normalized;
+            avoidUntil = Time.time + avoidDuration;
+        }
+    }
+
+    public void ApplyBossSpec(BossSpec spec)
+    {
+        if (spec == null) return;
+
+        enemyType = EnemyType.Boss;
+
+        attackDamage = spec.attackDamage;
+        attackCooldown = spec.attackCooldown;
+        detectionRadius = spec.detectionRadius;
+        speed = spec.moveSpeed;
+
+        if (myTargetable != null)
+        {
+            myTargetable.maxHealth = spec.maxHP;
+            myTargetable.currentHealth = spec.maxHP;
+        }
+
+        attackStyle = spec.isAreaAttack ? AttackStyle.Circle : AttackStyle.Single;
+        areaAttackRadius = spec.areaRadius;
+        if (spec.areaAttackEffect != null) areaAttackEffectPrefab = spec.areaAttackEffect;
+
+        transform.localScale = Vector3.one * spec.scaleMultiplier;
+        isLive = true;
+    }
+
+    public void OnEnemyDead()
+    {
+        isLive = false;
+        rb.linearVelocity = Vector2.zero;
+        if (GetComponent<Collider2D>()) GetComponent<Collider2D>().enabled = false;
+
+        if (anim != null) anim.SetTrigger(HashDead);
+
+        StartCoroutine(DisableDelayed());
+    }
+
+    IEnumerator DisableDelayed()
+    {
+        yield return new WaitForSeconds(2.0f);
+        gameObject.SetActive(false);
+    }
+
+    void OnDrawGizmosSelected()
+    {
+        // 1. 탐지 범위
+        Gizmos.color = Color.yellow;
+        Gizmos.DrawWireSphere(transform.position, detectionRadius);
+
+        // 2. 공격 범위
+        Gizmos.color = Color.red;
+        if (attackStyle == AttackStyle.Circle)
+        {
+            Gizmos.DrawWireSphere(transform.position, areaAttackRadius);
+        }
+        else if (attackStyle == AttackStyle.Fan)
+        {
+            // ★ [수정됨] 현재 타겟이 있으면 그쪽으로 부채꼴을 그림
+            Vector3 facing = Vector3.right;
+
+            if (currentTarget != null)
+            {
+                // 타겟이 있으면 타겟 방향이 중심
+                facing = (currentTarget.transform.position - transform.position).normalized;
+            }
+            else
+            {
+                // 타겟이 없으면 flipX 기준 (기본)
+                facing = (spriter != null && spriter.flipX) ? Vector3.left : Vector3.right;
+            }
+
+            Vector3 leftRay = Quaternion.AngleAxis(-fanAngle * 0.5f, Vector3.forward) * facing;
+            Vector3 rightRay = Quaternion.AngleAxis(fanAngle * 0.5f, Vector3.forward) * facing;
+
+            Gizmos.DrawRay(transform.position, leftRay * areaAttackRadius);
+            Gizmos.DrawRay(transform.position, rightRay * areaAttackRadius);
+
+            // 중심선 표시 (점선 느낌으로 짧게)
+            Gizmos.color = new Color(1, 0, 0, 0.5f);
+            Gizmos.DrawRay(transform.position, facing * areaAttackRadius);
+        }
+        else if (attackStyle == AttackStyle.Single)
+        {
+            Gizmos.DrawWireSphere(transform.position, 1.5f);
+        }
+
+        // 3. 타겟 연결선
+        if (currentTarget != null)
+        {
+            Gizmos.color = Color.green;
+            Gizmos.DrawLine(transform.position, currentTarget.transform.position);
+            Gizmos.DrawWireSphere(currentTarget.transform.position, 0.5f);
+        }
     }
 }

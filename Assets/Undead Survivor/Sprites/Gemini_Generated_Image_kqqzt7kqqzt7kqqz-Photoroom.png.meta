@@ -1,0 +1,453 @@
+fileFormatVersion: 2
+guid: 17b416a7ee49ec041b50087b473c4289
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -5879676367500458705
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_0
+  - first:
+      213: 2420455565334794271
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_1
+  - first:
+      213: -135217157644284377
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_2
+  - first:
+      213: -5893142142587352675
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_3
+  - first:
+      213: 6965254130682103526
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_4
+  - first:
+      213: 4755053711777635455
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_5
+  - first:
+      213: 4835829576978484189
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_6
+  - first:
+      213: -6834915919077321633
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_7
+  - first:
+      213: 9068639303782479793
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_8
+  - first:
+      213: 8362231390542854591
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_9
+  - first:
+      213: -6161694509816002050
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_10
+  - first:
+      213: -6616342390330433121
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_11
+  - first:
+      213: 3302973798778130244
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_12
+  - first:
+      213: 4484612567019948804
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_13
+  - first:
+      213: 8579961542569289521
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_14
+  - first:
+      213: -4620980867016367644
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_15
+  - first:
+      213: -9083860904038905812
+    second: Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_16
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: ef1
+      rect:
+        serializedVersion: 2
+        x: 189
+        y: 369
+        width: 38
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f2540e0ee71376ea0800000000000000
+      internalID: -5879676367500458705
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef4
+      rect:
+        serializedVersion: 2
+        x: 565
+        y: 366
+        width: 147
+        height: 179
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f10d566338f279120800000000000000
+      internalID: 2420455565334794271
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef5
+      rect:
+        serializedVersion: 2
+        x: 718
+        y: 366
+        width: 142
+        height: 178
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 72e031726bc9f1ef0800000000000000
+      internalID: -135217157644284377
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef11
+      rect:
+        serializedVersion: 2
+        x: 599
+        y: 163
+        width: 104
+        height: 125
+      alignment: 9
+      pivot: {x: 0.46057305, y: 0.032559205}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d99423cc17a573ea0800000000000000
+      internalID: -5893142142587352675
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef9
+      rect:
+        serializedVersion: 2
+        x: 266
+        y: 164
+        width: 164
+        height: 163
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6e601a57abd89a060800000000000000
+      internalID: 6965254130682103526
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef10
+      rect:
+        serializedVersion: 2
+        x: 432
+        y: 165
+        width: 143
+        height: 109
+      alignment: 9
+      pivot: {x: 0.46365294, y: 0.034738943}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f7c986258285df140800000000000000
+      internalID: 4755053711777635455
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef3
+      rect:
+        serializedVersion: 2
+        x: 400
+        y: 366
+        width: 164
+        height: 104
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1b7b91a26674add70800000000000000
+      internalID: 9068639303782479793
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef2
+      rect:
+        serializedVersion: 2
+        x: 301
+        y: 368
+        width: 73
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 44fc79a8b2586dd20800000000000000
+      internalID: 3302973798778130244
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef7
+      rect:
+        serializedVersion: 2
+        x: 997
+        y: 363
+        width: 181
+        height: 183
+      alignment: 9
+      pivot: {x: 0.44336545, y: 0.0014591739}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 137ea5b7095221770800000000000000
+      internalID: 8579961542569289521
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef8
+      rect:
+        serializedVersion: 2
+        x: 109
+        y: 162
+        width: 155
+        height: 170
+      alignment: 9
+      pivot: {x: 0.6058156, y: 0.04172462}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4e1ec9b626afedfb0800000000000000
+      internalID: -4620980867016367644
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: ef6
+      rect:
+        serializedVersion: 2
+        x: 861
+        y: 365
+        width: 134
+        height: 183
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c28c3b9d2a4afe180800000000000000
+      internalID: -9083860904038905812
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 9865280cb28f374498c8991b4f24ba10
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_10: -6161694509816002050
+      Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_11: -6616342390330433121
+      Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_13: 4484612567019948804
+      Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_6: 4835829576978484189
+      Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_7: -6834915919077321633
+      Gemini_Generated_Image_kqqzt7kqqzt7kqqz-Photoroom_9: 8362231390542854591
+      ef1: -5879676367500458705
+      ef10: 4755053711777635455
+      ef11: -5893142142587352675
+      ef2: 3302973798778130244
+      ef3: 9068639303782479793
+      ef4: 2420455565334794271
+      ef5: -135217157644284377
+      ef6: -9083860904038905812
+      ef7: 8579961542569289521
+      ef8: -4620980867016367644
+      ef9: 6965254130682103526
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

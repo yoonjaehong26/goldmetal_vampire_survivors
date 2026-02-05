@@ -1,194 +1,358 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Events; // UnityEvent를 사용하기 위해 추가
+using UnityEngine.Events;
 
 /// <summary>
-/// [핵심 유닛 컴포넌트]
-/// 모든 유닛(플레이어, 적, 아군, 성)의 진영, 체력(HP), 사망, 레벨업(경험치)을 관리합니다.
-/// 이 스크립트가 붙어있는 오브젝트는 '공격 대상이 될 수 있는 생명체'임을 의미합니다.
+/// 유닛의 생명력, 피격, 사망 처리를 담당하는 핵심 컴포넌트
 /// </summary>
 public class Targetable : MonoBehaviour
 {
+    public enum Faction
+    {
+        Player,
+        Enemy
+    }
+
     [Header("진영 설정")]
-    /// <summary>이 유닛의 소속 진영 (아군 또는 적군)</summary>
     public Faction faction;
 
     [Header("체력(HP) 설정")]
-    /// <summary>유닛의 최대 체력</summary>
     public float maxHealth = 10f;
-    /// <summary>유닛의 현재 체력 (OnEnable에서 maxHealth로 초기화됨)</summary>
     public float currentHealth;
-    /// <summary>유닛의 사망 상태 (true이면 더 이상 데미지를 받지 않음)</summary>
     public bool isDead = false;
 
     [Header("레벨/드롭 아이템 설정")]
-    /// <summary>사망 시 PoolManager에서 가져올 아이템의 인덱스. -1이면 드롭 안 함. (예: 3 = ExpGem)</summary>
     public int dropItemIndex = -1;
+    public int expReward = 1;
 
-    // ★★★ [신규] 넉백 설정 ★★★
     [Header("넉백 설정")]
-    /// <summary>피격 시 밀려나는 힘의 크기 (0이면 넉백 없음)</summary>
-    public float knockbackPower = 4f;
-    /// <summary>넉백이 지속되는 시간 (초)</summary>
+    public float knockbackPower = 20f;
     public float knockbackDuration = 0.2f;
-    // ★★★ [신규] 넉백 설정 끝 ★★★
 
-    [Header("사망 이벤트")]
-    /// <summary>
-    /// 유닛이 사망(Die)할 때 호출할 함수들을 인스펙터(Inspector)에서 연결할 수 있습니다.
-    /// (예: 점수 올리기, 사망 사운드 재생, 사망 이펙트 스폰 등)
-    /// </summary>
+    [Header("피격 피드백")]
+    public float invincibilityDuration = 0.2f;
+    public Color invincibilityColor = new Color(1f, 0.5f, 0.5f, 0.5f);
+
     public UnityEvent onDie;
 
-    // 내부 참조
-    /// <summary>아이템 드롭에 사용할 PoolManager 참조</summary>
+    // 내부 변수
+    private Rigidbody2D rigid;
+    private SpriteRenderer spriter;
     private PoolManager poolManager;
+    private bool isInvincible = false;
+    private Color originalColor;
+    private bool isKnockedBack = false;
 
-    /// <summary>
-    /// 진영을 구분하기 위한 열거형(Enum)
-    /// </summary>
-    public enum Faction
+    // 타워 여부 확인용
+    private SpawnPoint mySpawnPoint;
+
+    // 힐 효과 코루틴
+    private Coroutine healFlashCoroutine;
+
+    // 지형 효과 관련 변수
+    private Coroutine terrainTintCoroutine;
+    private Color currentTerrainTint = Color.white;
+    private bool isInTerrainEffect = false;
+
+    public bool IsKnockedBack => isKnockedBack;
+
+    private void Awake()
     {
-        Ally,  // 아군 진영
-        Enemy  // 적군 진영
-    }
+        rigid = GetComponent<Rigidbody2D>();
+        spriter = GetComponent<SpriteRenderer>();
+        mySpawnPoint = GetComponent<SpawnPoint>();
 
-    /// <summary>
-    /// [Unity 이벤트] Start() - 모든 Awake()가 끝난 후 1회 호출
-    /// </summary>
-    void Start()
-    {
-        // GameManager는 싱글톤(Singleton)이므로 'GameManager.instance'로 쉽게 접근 가능합니다.
-        // 아이템 드롭에 필요한 PoolManager의 참조를 GameManager로부터 받아옵니다.
-        // (참고: PoolManager가 null이어도 게임은 동작하지만, 아이템 드롭만 안 됩니다.)
-
-        // [오류 방지] GameManager.instance가 null일 수 있으므로 Start()에서 호출
         if (GameManager.instance != null)
         {
             poolManager = GameManager.instance.Pool;
         }
-        else
+
+        if (spriter != null)
         {
-            Debug.LogWarning("Targetable.cs: GameManager.instance가 null입니다. PoolManager 참조를 가져올 수 없습니다.");
+            originalColor = spriter.color;
         }
     }
 
-
-    /// <summary>
-    /// [Unity 이벤트] OnEnable() - 오브젝트가 활성화될 때마다 호출됩니다.
-    /// (PoolManager.Get()으로 유닛이 재활용(스폰)될 때마다 이 함수가 실행됩니다.)
-    /// </summary>
-    void OnEnable()
+    private void OnEnable()
     {
-        // 유닛이 스폰(재활용)될 때마다 항상 '살아있는' 상태로 시작하도록 초기화합니다.
-        isDead = false;
-        // 체력을 최대치로 다시 채워줍니다.
         currentHealth = maxHealth;
+        isDead = false;
+        isInvincible = false;
+        isKnockedBack = false;
+        healFlashCoroutine = null;
+
+        if (GetComponent<Collider2D>() != null) GetComponent<Collider2D>().enabled = true;
+        this.enabled = true;
+        if (rigid != null) rigid.simulated = true;
+
+        if (spriter != null) spriter.color = originalColor;
+<<<<<<< Updated upstream
+        if (rigid != null) rigid.linearVelocity = Vector2.zero; // Unity 6에서는 linearVelocity로 자동 변환됨
+=======
+        // Unity 6 호환성 (velocity -> linearVelocity)
+        if (rigid != null) rigid.linearVelocity = Vector2.zero;
+
+        // 재활용 시 자식 오브젝트도 다시 활성화 (필요하다면 주석 해제)
+        // SetChildrenActive(true);
+>>>>>>> Stashed changes
     }
 
     /// <summary>
-    /// [핵심 기능] 이 유닛에게 데미지를 입힙니다.
-    /// (호출하는 곳: Enemy.cs, AllyAI.cs의 OnCollisionStay2D, MeleeWeapon.cs의 OnTriggerEnter2D 등)
+    /// 외부에서 호출하여 데미지를 주는 함수
     /// </summary>
-    /// <param name="damage">입힐 데미지 양</param>
-    /// <param name="attackerTransform">
-    /// 공격자의 Transform 정보입니다. 넉백 방향을 계산하기 위해 사용됩니다.
-    /// (공격자가 없거나 넉백이 필요 없다면 null을 전달해도 됩니다.)
-    /// </param>
-    public void TakeDamage(float damage, Transform attackerTransform)
+    public void TakeDamage(float damage, Transform attacker)
     {
-        // 1. 이미 죽은 유닛이라면, 이후의 모든 로직을 무시하고 즉시 함수를 종료합니다.
-        if (isDead) return;
+        if (isDead || isInvincible) return;
 
-        // 2. 현재 체력에서 데미지 수치만큼 깎습니다.
         currentHealth -= damage;
-        // Debug.Log(gameObject.name + " 체력: " + currentHealth); // (디버깅용)
 
-        // (선택적) 여기에 피격 애니메이션이나 이펙트 호출 코드를 추가할 수 있습니다.
-        // animator.SetTrigger("Hit");
-        // StartCoroutine(BlinkEffect()); // 예: 피격 시 깜박임 효과
-
-        // 3. 넉백 로직 호출
-        //    - 공격자가 존재하고 (attackerTransform != null)
-        //    - 이 유닛의 넉백 힘(knockbackPower)이 0보다 클 때만 넉백을 실행합니다.
-        if (attackerTransform != null && knockbackPower > 0)
+        if (attacker != null)
         {
-            // 3-1. 넉백 방향 계산: (내 위치 - 공격자 위치) = 공격자로부터 멀어지는 방향
-            Vector2 knockbackDir = (transform.position - attackerTransform.position).normalized;
-
-            // 3-2. 내 AI 스크립트에 넉백 명령 전달
-            //    이 Targetable 스크립트는 자신이 Enemy인지 Ally인지 모릅니다.
-            //    따라서, 자신(gameObject)에게 Enemy.cs가 붙어있는지 확인하고,
-            //    없다면 AllyAI.cs가 붙어있는지 확인하여, 해당 스크립트의 넉백 함수를 호출합니다.
-
-            Enemy enemyAI = GetComponent<Enemy>();
-            if (enemyAI != null)
-            {
-                // Enemy 스크립트의 ApplyKnockback 함수를 호출하여 넉백을 '요청'합니다.
-                enemyAI.ApplyKnockback(knockbackDir, knockbackPower, knockbackDuration);
-            }
-
-            AllyAI allyAI = GetComponent<AllyAI>();
-            if (allyAI != null)
-            {
-                // AllyAI 스크립트의 ApplyKnockback 함수를 호출하여 넉백을 '요청'합니다.
-                allyAI.ApplyKnockback(knockbackDir, knockbackPower, knockbackDuration);
-            }
-
-            // (추후 확장) 플레이어 넉백 (Player.cs에도 ApplyKnockback 함수 추가 필요)
-            // Player player = GetComponent<Player>();
-            // if (player != null) { player.ApplyKnockback(knockbackDir, knockbackPower, knockbackDuration); }
+            ApplyKnockback(attacker);
         }
-        // ★★★ 넉백 로직 끝 ★★★
 
-        // 4. 체력이 0 이하로 떨어졌는지 확인합니다.
+        if (gameObject.activeInHierarchy)
+        {
+            StartCoroutine(InvincibilityBlinkRoutine());
+        }
+
         if (currentHealth <= 0)
         {
-            Die(); // 사망 처리 함수를 호출합니다.
+            Die();
         }
     }
 
+    public void Heal(float amount)
+    {
+        if (isDead) return;
+
+        currentHealth += amount;
+        if (currentHealth > maxHealth) currentHealth = maxHealth;
+
+        if (healFlashCoroutine != null) StopCoroutine(healFlashCoroutine);
+        healFlashCoroutine = StartCoroutine(HealFlashRoutine());
+    }
+
+    public void StopHealFlashAndResetColor()
+    {
+        if (healFlashCoroutine != null)
+        {
+            StopCoroutine(healFlashCoroutine);
+            healFlashCoroutine = null;
+        }
+
+        if (spriter != null) spriter.color = originalColor;
+    }
+
     /// <summary>
-    /// [핵심 기능] 이 유닛을 사망 처리합니다.
-    /// (TakeDamage 함수 내부에서만 호출됩니다.)
+    /// 사망 처리 로직 (플레이어/적/타워 구분)
     /// </summary>
     public void Die()
     {
-        // 1. 중복 사망 방지: 이미 isDead가 true라면 즉시 함수를 종료합니다.
         if (isDead) return;
-        isDead = true; // 즉시 사망 상태로 변경
+        isDead = true;
 
-        // 2. 아이템 드롭
-        DropItem();
+<<<<<<< Updated upstream
+        // 적 처치 시 보상
+=======
+        // 적 처치 시 보상 (Enemy faction에서만 실행됨)
+>>>>>>> Stashed changes
+        if (GameManager.instance != null && faction == Faction.Enemy)
+        {
+            GameManager.instance.AddKill();
+            for (int i = 0; i < expReward; i++) GameManager.instance.getExp();
+        }
 
-        // 3. Inspector에서 연결된 사망 이벤트 호출 (onDie)
-        //    (예: GameManager의 점수(Score) 증가 함수가 연결되어 있을 수 있습니다.)
         onDie.Invoke();
 
-        // 4. 오브젝트 비활성화 (풀링을 위해 Destroy 대신 SetActive(false) 사용)
-        //    이렇게 하면 유닛이 PoolManager로 반납되고, 나중에 재사용(재활용)될 수 있습니다.
-        gameObject.SetActive(false);
+        // =========================================================
+        // ★ [핵심 수정] 플레이어 사망 처리 로직
+        // =========================================================
+        if (faction == Faction.Player)
+        {
+<<<<<<< Updated upstream
+            Debug.Log("📢 플레이어 사망! 게임 오버!");
+
+            // Player 스크립트에게 UI 띄우라고 명령
+=======
+            Debug.Log("📢 플레이어 사망! 게임 오버 시퀀스 시작 (오브젝트 유지)");
+
+            // 1. 충돌체만 꺼서 적들이 시체 위를 지나다닐 수 있게 함
+            Collider2D col = GetComponent<Collider2D>();
+            if (col != null) col.enabled = false;
+
+            // 2. 물리 움직임 정지
+            if (rigid != null)
+            {
+                rigid.linearVelocity = Vector2.zero;
+                rigid.simulated = false; // 더 이상 밀리지 않게 설정
+            }
+
+            // 3. Player 스크립트에 "죽었어! 게임 오버 연출해!" 라고 알림
+>>>>>>> Stashed changes
+            Player playerScript = GetComponent<Player>();
+            if (playerScript != null)
+            {
+                playerScript.TriggerGameOver();
+            }
+<<<<<<< Updated upstream
+            // 플레이어 오브젝트는 끄지 않음 (UI 보여야 함)
+            return;
+        }
+=======
+
+            // ★ 중요: 플레이어는 여기서 return 하여 SetActive(false)가 실행되지 않게 막습니다!
+            return;
+        }
+        // =========================================================
+
+        // --- 플레이어가 아닐 경우 아래 로직 실행 ---
+
+        // 자식 오브젝트 정리
+        SetChildrenActive(false);
+>>>>>>> Stashed changes
+
+        // 2. 타워 사망
+        if (mySpawnPoint != null)
+        {
+            Debug.Log("📢 타워 파괴됨!");
+            mySpawnPoint.DeactivatePermanently();
+<<<<<<< Updated upstream
+            if (rigid)
+            {
+                rigid.linearVelocity = Vector2.zero;
+                rigid.bodyType = RigidbodyType2D.Static;
+            }
+            this.enabled = false;
+=======
+
+            if (poolManager != null) poolManager.Return(gameObject);
+            else gameObject.SetActive(false);
+>>>>>>> Stashed changes
+        }
+        // 3. 일반 적 사망
+        else
+        {
+            Enemy enemyScript = GetComponent<Enemy>();
+            if (enemyScript != null)
+            {
+                enemyScript.OnEnemyDead();
+            }
+            else
+            {
+<<<<<<< Updated upstream
+                gameObject.SetActive(false);
+=======
+                // Enemy 스크립트가 없는 일반 유닛은 풀로 반환
+                if (poolManager != null) poolManager.Return(gameObject);
+                else gameObject.SetActive(false);
+>>>>>>> Stashed changes
+            }
+        }
     }
 
-    /// <summary>
-    /// 설정된 'dropItemIndex'에 해당하는 아이템을 현재 위치에 스폰(Spawn)합니다.
-    /// (Die 함수 내부에서만 호출됩니다.)
-    /// </summary>
+<<<<<<< Updated upstream
+=======
+    private void SetChildrenActive(bool state)
+    {
+        foreach (Transform child in transform)
+        {
+            child.gameObject.SetActive(state);
+        }
+    }
+
+
+>>>>>>> Stashed changes
     void DropItem()
     {
-        // PoolManager 참조가 없거나 (Start에서 못 가져왔거나),
-        // 드롭할 아이템이 설정(-1)되어있지 않으면 함수를 종료합니다.
-        if (poolManager == null || dropItemIndex < 0)
-            return;
+        if (poolManager == null || dropItemIndex < 0) return;
 
-        // PoolManager에게 dropItemIndex에 해당하는 아이템을 'Get' (요청)합니다.
         GameObject item = poolManager.Get(dropItemIndex);
-
         if (item != null)
         {
-            // 아이템을 내(죽은 유닛) 위치에 스폰(배치)합니다.
             item.transform.position = transform.position;
+        }
+    }
+
+    // --- 코루틴 및 이펙트 처리 ---
+
+    private IEnumerator InvincibilityBlinkRoutine()
+    {
+        isInvincible = true;
+        if (spriter != null) spriter.color = invincibilityColor;
+
+        yield return new WaitForSeconds(invincibilityDuration);
+
+        isInvincible = false;
+        if (spriter != null && healFlashCoroutine == null)
+        {
+            spriter.color = isInTerrainEffect ? currentTerrainTint : originalColor;
+        }
+    }
+
+    private IEnumerator HealFlashRoutine()
+    {
+        if (spriter != null) spriter.color = Color.green;
+        yield return new WaitForSeconds(0.2f);
+
+        if (spriter != null) spriter.color = isInTerrainEffect ? currentTerrainTint : originalColor;
+        healFlashCoroutine = null;
+    }
+
+    private void ApplyKnockback(Transform attacker)
+    {
+        if (rigid == null) return;
+
+        Vector2 knockbackDir = (transform.position - attacker.position).normalized;
+
+        if (isKnockedBack) StopCoroutine("PhysicsKnockback");
+        StartCoroutine(PhysicsKnockback(knockbackDir));
+    }
+
+    private IEnumerator PhysicsKnockback(Vector2 dir)
+    {
+        isKnockedBack = true;
+        rigid.linearVelocity = Vector2.zero;
+        rigid.AddForce(dir * knockbackPower, ForceMode2D.Impulse);
+
+        yield return new WaitForSeconds(knockbackDuration);
+
+        rigid.linearVelocity = Vector2.zero;
+        isKnockedBack = false;
+    }
+
+    // --- 지형 효과 틴트 ---
+
+    public void ApplyTerrainTint(Color tintColor)
+    {
+        if (isDead || spriter == null) return;
+
+        isInTerrainEffect = true;
+        currentTerrainTint = tintColor;
+
+        if (terrainTintCoroutine != null) StopCoroutine(terrainTintCoroutine);
+
+        if (!isInvincible && healFlashCoroutine == null)
+        {
+            spriter.color = tintColor;
+        }
+    }
+
+    public void RemoveTerrainTint()
+    {
+        isInTerrainEffect = false;
+        currentTerrainTint = Color.white;
+
+        if (terrainTintCoroutine != null)
+        {
+            StopCoroutine(terrainTintCoroutine);
+            terrainTintCoroutine = null;
+        }
+
+        if (spriter != null && !isInvincible && healFlashCoroutine == null)
+        {
+            spriter.color = originalColor;
         }
     }
 }

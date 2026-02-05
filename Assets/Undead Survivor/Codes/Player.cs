@@ -1,94 +1,268 @@
+using Unity.Cinemachine;
+using System.Collections;
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem; // 유니티의 새로운 인풋 시스템(Input System)을 사용하기 위한 네임스페이스입니다.
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.U2D;
+using UnityEngine.UI;
 
-/// <summary>
-/// 플레이어의 입력을 받고, 이동 및 애니메이션을 처리합니다.
-/// 이 스크립트는 'Player Input' 컴포넌트와 'Animator' 컴포넌트에 의존합니다.
-/// </summary>
 public class Player : MonoBehaviour
 {
+    [Header("게임 오버 UI")]
+    public CanvasGroup gameOverUI;
+    public TextMeshProUGUI resultText;
+    public TextMeshProUGUI timeResultText;
+
+    [Header("게임 오버 연출 설정")]
+    public Camera mainCamera;
+    public GameObject virtualCamera;
+    public float slowMotionScale = 0.2f;
+    public float zoomSize = 3.5f;
+    public float deathSequenceDuration = 2.0f;
+
     [Header("입력 및 속도")]
-    /// <summary>
-    /// 'Player Input' 컴포넌트로부터 받은 현재 입력 방향 (x, y)
-    /// (예: 키보드 'W'를 누르면 (0, 1), 'A'를 누르면 (-1, 0))
-    /// </summary>
     public Vector2 inputVec;
-    /// <summary>플레이어의 이동 속도</summary>
     public float speed;
+    public float speedMultiplier = 1f;
+    public float runSpeedMultiplier = 1.5f;
+    public float formationRadius = 3.0f;
 
-    // [private] 이 스크립트 내부에서만 사용할 컴포넌트 참조 변수들
-    /// <summary>플레이어의 물리(Physics) 컴포넌트 (이동 처리에 사용)</summary>
     Rigidbody2D rigid;
-    /// <summary>플레이어의 스프라이트(이미지) 컴포넌트 (좌우 반전에 사용)</summary>
     SpriteRenderer spriter;
-    /// <summary>플레이어의 애니메이션 제어기 (애니메이션 상태 변경에 사용)</summary>
     Animator anim;
+    Targetable targetable;
+    private Coroutine callAlliesCoroutine;
 
-    /// <summary>
-    /// [Unity 이벤트] Awake() - 스크립트가 로드될 때 1회 호출
-    /// </summary>
     private void Awake()
     {
-        // GetComponent<T>()는 비용이 많이 드는 함수이므로,
-        // 매번 호출하지 않고 Awake()에서 한 번만 호출하여 변수에 저장해 둡니다. (캐싱, Caching)
         rigid = GetComponent<Rigidbody2D>();
         spriter = GetComponent<SpriteRenderer>();
         anim = GetComponent<Animator>();
+        targetable = GetComponent<Targetable>();
 
-        // 플레이어 초기 속도 설정
-        speed = 8;
+        if (mainCamera == null) mainCamera = Camera.main;
+        if (speed == 0) speed = 8;
+        if (gameOverUI != null)
+        {
+            gameOverUI.alpha = 0f;
+            gameOverUI.interactable = false;
+            gameOverUI.blocksRaycasts = false;
+            gameOverUI.gameObject.SetActive(false);
+        }
     }
 
-    /// <summary>
-    /// [Input System 이벤트] 'Player Input' 컴포넌트가 'Move' 액션(Action)을 감지했을 때 호출됩니다.
-    /// (이 함수는 유니티 이벤트 시스템에 의해 자동으로 호출됩니다.)
-    /// </summary>
-    /// <param name="value">입력 값 (Vector2)</param>
+    private void Update()
+    {
+        if (targetable != null && targetable.isDead) return;
+        if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+        {
+            if (callAlliesCoroutine != null) StopCoroutine(callAlliesCoroutine);
+            callAlliesCoroutine = StartCoroutine(CallAlliesRoutine());
+        }
+    }
+
+    public void TriggerGameOver()
+    {
+        if (gameOverUI.gameObject.activeSelf) return;
+        Debug.Log("=== GAME OVER SEQUENCE START ===");
+        StartCoroutine(GameOverSequence());
+    }
+
+    IEnumerator GameOverSequence()
+    {
+        // 1. 물리 정지
+        if (rigid != null) rigid.linearVelocity = Vector2.zero;
+
+        // 2. 방해꾼 끄기 (시네머신, 픽셀 퍼펙트 등)
+        if (virtualCamera != null) virtualCamera.SetActive(false);
+        if (mainCamera != null)
+        {
+            var pixelCam = mainCamera.GetComponent<PixelPerfectCamera>();
+            if (pixelCam != null) pixelCam.enabled = false;
+            var cineBrain = mainCamera.GetComponent<CinemachineBrain>();
+            if (cineBrain != null) cineBrain.enabled = false;
+        }
+
+        // ====================================================
+        // ★ [핵심] 사망 애니메이션 실행 코드
+        // ====================================================
+        if (anim != null)
+        {
+            // 아까 1단계에서 만든 Trigger 이름이 "Dead"여야 합니다.
+            anim.SetTrigger("Dead");
+            Debug.Log("💀 사망 애니메이션 실행 명령 보냄!");
+        }
+        // ====================================================
+
+        // 3. 슬로우 모션 시작
+        Time.timeScale = slowMotionScale;
+
+        float timer = 0f;
+        float startSize = 5f;
+        if (mainCamera != null) startSize = mainCamera.orthographicSize;
+
+        // 4. 줌인 연출
+        while (timer < deathSequenceDuration)
+        {
+            timer += Time.unscaledDeltaTime;
+            float t = timer / deathSequenceDuration;
+
+            if (mainCamera != null)
+            {
+                mainCamera.orthographicSize = Mathf.Lerp(startSize, zoomSize, t);
+                Vector3 targetPos = transform.position;
+                targetPos.z = -10f;
+                mainCamera.transform.position = Vector3.Lerp(mainCamera.transform.position, targetPos, t * 0.1f);
+            }
+            yield return null;
+        }
+
+        // 5. 완전 정지
+        Time.timeScale = 0f;
+        if (mainCamera != null) mainCamera.orthographicSize = zoomSize;
+
+        UpdateGameOverTexts();
+
+        // 6. UI 등장
+        if (gameOverUI != null)
+        {
+            gameOverUI.gameObject.SetActive(true);
+            yield return StartCoroutine(GameOverFadeEffect());
+        }
+    }
+
+    void UpdateGameOverTexts()
+    {
+        if (GameManager.instance != null)
+        {
+            if (resultText != null)
+                resultText.text = "Score : " + GameManager.instance.kill;
+
+            if (timeResultText != null)
+            {
+                float finalTime = GameManager.instance.gameTime;
+                int min = Mathf.FloorToInt(finalTime / 60);
+                int sec = Mathf.FloorToInt(finalTime % 60);
+                timeResultText.text = $"Survive Time : {min:D2}:{sec:D2}";
+            }
+        }
+    }
+
+    public void RestartGame()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    IEnumerator GameOverFadeEffect()
+    {
+        float duration = 1.0f;
+        float timer = 0f;
+
+        while (timer < duration)
+        {
+            timer += Time.unscaledDeltaTime;
+            gameOverUI.alpha = Mathf.Lerp(0f, 1f, timer / duration);
+            yield return null;
+        }
+
+        gameOverUI.alpha = 1f;
+        gameOverUI.interactable = true;
+        gameOverUI.blocksRaycasts = true;
+    }
+
+    // --- 이동 및 물리 로직 ---
+
     void OnMove(InputValue value)
     {
-        // 입력된 Vector2 값을 inputVec 변수에 저장합니다.
-        // (키를 떼면 (0, 0)이 다시 입력됩니다.)
+        if (targetable != null && targetable.isDead) { inputVec = Vector2.zero; return; }
         inputVec = value.Get<Vector2>();
     }
 
-    /// <summary>
-    /// [Unity 이벤트] FixedUpdate() - 고정된 물리 프레임마다 호출 (기본 0.02초)
-    /// Rigidbody를 이용한 이동/충돌 처리는 이 함수에서 수행해야 안정적입니다.
-    /// </summary>
     private void FixedUpdate()
     {
-        // 1. 이번 프레임에 이동할 '다음 위치 벡터(nextVec)'를 계산합니다.
-        //    (방향 * 속도 * 고정 프레임 시간)
-        //    Time.fixedDeltaTime을 곱해야 프레임 속도와 관계없이 일정한 속도로 이동합니다.
-        Vector2 nextVec = inputVec * speed * Time.fixedDeltaTime;
-        //기본 벡터+프레임 속도 고정 nextVec
+        if (targetable != null && targetable.isDead) return;
 
-        // 2. Rigidbody의 현재 위치(rigid.position)에 nextVec를 더하여 물리적으로 이동시킵니다.
+        float currentSpeed = speed * speedMultiplier;
+        if (Keyboard.current != null && Keyboard.current.shiftKey.isPressed)
+        {
+            currentSpeed *= runSpeedMultiplier;
+        }
+
+        Vector2 nextVec = inputVec * currentSpeed * Time.fixedDeltaTime;
         rigid.MovePosition(rigid.position + nextVec);
     }
 
-    /// <summary>
-    /// [Unity 이벤트] LateUpdate() - 모든 Update() 계열 함수가 실행된 후, 프레임이 끝나기 직전에 호출됩니다.
-    /// (이동(FixedUpdate)이 끝난 후 시각적(Visual) 처리를 하기에 적합합니다.)
-    /// </summary>
-    //after update fun
     private void LateUpdate()
     {
-        // 1. 애니메이터(Animator)의 "Speed" 파라미터 값을 inputVec의 크기(magnitude)로 설정합니다.
-        //    inputVec.magnitude는 벡터의 길이(크기)를 반환합니다. 
-        //    (예: (0, 0)이면 0 (정지), (1, 0)이면 1 (이동))
-        //    -> Animator 뷰에서 "Speed" 파라미터가 0보다 크면 'Run' 애니메이션을 재생하도록 설정되어 있을 것입니다.
-        anim.SetFloat("Speed", inputVec.magnitude);
-        //변경하고 싶은 값 , 변수 .magnitude는 그냥 크 
+        if (targetable != null && targetable.isDead) return;
 
-        // 2. x축 입력이 있을 때 (0이 아닐 때)
-        if (inputVec.x != 0)
+        anim.SetFloat("Speed", inputVec.magnitude);
+        if (inputVec.x != 0) spriter.flipX = inputVec.x < 0;
+    }
+
+    public void SetSpeedMultiplier(float multiplier)
+    {
+        speedMultiplier = multiplier;
+    }
+
+    // --- 아군 소집 로직 (CallAllies) ---
+
+    Vector2 CalculateCircularPosition(int index, int totalCount, Vector2 center, float radius)
+    {
+        if (totalCount <= 1) return center;
+        float angle = index * (360f / totalCount);
+        float radian = angle * Mathf.Deg2Rad;
+        return new Vector2(center.x + radius * Mathf.Cos(radian), center.y + radius * Mathf.Sin(radian));
+    }
+
+    IEnumerator CallAlliesRoutine()
+    {
+        if (targetable != null && targetable.isDead) yield break;
+
+        List<AllyAI> alliesToCall = AllyAI.ActiveAllies != null ? new List<AllyAI>(AllyAI.ActiveAllies) : new List<AllyAI>();
+
+        if (alliesToCall.Count > 0)
         {
-            // 3. 입력 방향에 따라 스프라이트를 좌우로 뒤집습니다(flipX).
-            //    inputVec.x가 0보다 작으면(왼쪽) true -> 스프라이트 반전
-            //    inputVec.x가 0보다 크면(오른쪽) false -> 스프라이트 원본
-            spriter.flipX = inputVec.x < 0;
+            float range = 50f;
+            float rangeSq = range * range;
+            Vector2 playerPos = transform.position;
+            List<AllyAI> targetAllies = new List<AllyAI>();
+
+            foreach (var ally in alliesToCall)
+            {
+                if (ally != null && ally.gameObject.activeSelf)
+                {
+                    if (((Vector2)transform.position - (Vector2)ally.transform.position).sqrMagnitude <= rangeSq)
+                        targetAllies.Add(ally);
+                }
+            }
+
+            int count = 0;
+            int yieldCounter = 0;
+            int currentUnitIndex = 0;
+
+            foreach (var ally in targetAllies)
+            {
+                UnitMover2D mover = ally.GetComponent<UnitMover2D>();
+                if (mover != null)
+                {
+                    Vector2 finalTargetPos = CalculateCircularPosition(currentUnitIndex, targetAllies.Count, playerPos, formationRadius);
+                    mover.SetMoveTarget(finalTargetPos);
+                    currentUnitIndex++;
+                    count++;
+                    yieldCounter++;
+                    if (yieldCounter >= 10)
+                    {
+                        yieldCounter = 0;
+                        yield return null;
+                    }
+                }
+            }
         }
-        //flip x
+        callAlliesCoroutine = null;
     }
 }
